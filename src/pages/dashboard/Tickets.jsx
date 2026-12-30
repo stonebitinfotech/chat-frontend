@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ticketAPI, agentAPI } from '../../services/api';
@@ -19,6 +19,7 @@ export default function Tickets() {
   const [createForm, setCreateForm] = useState({ name: '', email: '', subject: '', description: '', priority: 'medium' });
   const [reply, setReply] = useState('');
   const [internalNote, setInternalNote] = useState(false);
+  const bottomRef = useRef(null);
 
   const { data, isLoading } = useQuery({
     queryKey: ['tickets', filters],
@@ -51,6 +52,10 @@ export default function Tickets() {
       off('ticket:reply', refreshTicket);
     };
   }, [isConnected]);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+  }, [ticket?._id, ticket?.replies?.length]);
 
   const createMutation = useMutation({
     mutationFn: ticketAPI.create,
@@ -166,16 +171,31 @@ export default function Tickets() {
                 <p className="text-sm text-gray-800 dark:text-gray-200 whitespace-pre-wrap">{ticket.description}</p>
               </div>
 
-              {ticket.replies?.map((r, i) => (
-                <div key={i} className={`card p-4 ${r.isInternal ? 'border-yellow-300 dark:border-yellow-700 bg-yellow-50 dark:bg-yellow-900/10' : ''}`}>
-                  <div className="flex items-center gap-2 mb-2">
-                    <span className="text-sm font-medium text-gray-900 dark:text-white">{r.authorName || r.author?.name || 'Agent'}</span>
-                    {r.isInternal && <span className="badge badge-yellow text-xs">Internal Note</span>}
-                    <span className="text-xs text-gray-400 ml-auto">{formatRelative(r.createdAt)}</span>
+              {/* Customer on the left, our team on the right */}
+              {ticket.replies?.map((r, i) => {
+                const isCustomer = r.authorType === 'customer';
+                const onColor = !isCustomer && !r.isInternal;
+                const bubble = isCustomer
+                  ? 'bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 text-gray-800 dark:text-gray-100 rounded-bl-sm'
+                  : r.isInternal
+                    ? 'bg-yellow-50 dark:bg-yellow-900/10 border border-yellow-300 dark:border-yellow-700 text-gray-800 dark:text-gray-100 rounded-br-sm'
+                    : 'bg-primary-600 text-white rounded-br-sm';
+                return (
+                  <div key={r._id || i} className={`flex ${isCustomer ? 'justify-start' : 'justify-end'}`}>
+                    <div className={`max-w-[80%] rounded-2xl px-4 py-3 ${bubble}`}>
+                      <div className="flex items-center gap-2 mb-1">
+                        <span className={`text-xs font-medium ${onColor ? 'text-white/80' : 'text-gray-500 dark:text-gray-400'}`}>
+                          {r.authorName || r.author?.name || (isCustomer ? ticket.name : 'Agent')}
+                        </span>
+                        {r.isInternal && <span className="badge badge-yellow text-xs">Internal Note</span>}
+                      </div>
+                      <p className="text-sm whitespace-pre-wrap break-words">{r.content}</p>
+                      <p className={`text-xs mt-1.5 ${onColor ? 'text-white/70' : 'text-gray-400'}`}>{formatRelative(r.createdAt)}</p>
+                    </div>
                   </div>
-                  <p className="text-sm text-gray-700 dark:text-gray-300 whitespace-pre-wrap">{r.content}</p>
-                </div>
-              ))}
+                );
+              })}
+              <div ref={bottomRef} />
             </div>
 
             <div className="p-4 bg-white dark:bg-gray-800 border-t border-gray-200 dark:border-gray-700">
