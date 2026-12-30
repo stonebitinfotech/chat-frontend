@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ticketAPI, agentAPI } from '../../services/api';
+import { useSocket } from '../../context/SocketContext';
 import { formatRelative, formatTime, getPriorityColor, getStatusColor, capitalize } from '../../utils/helpers';
 import toast from 'react-hot-toast';
 
@@ -12,6 +13,7 @@ export default function Tickets() {
   const { id } = useParams();
   const navigate = useNavigate();
   const qc = useQueryClient();
+  const { on, off, isConnected } = useSocket();
   const [filters, setFilters] = useState({ status: '', priority: '' });
   const [showCreate, setShowCreate] = useState(false);
   const [createForm, setCreateForm] = useState({ name: '', email: '', subject: '', description: '', priority: 'medium' });
@@ -35,6 +37,20 @@ export default function Tickets() {
     enabled: !!id,
   });
   const ticket = ticketDetail?.data || selectedTicket;
+
+  useEffect(() => {
+    const refreshList = () => qc.invalidateQueries({ queryKey: ['tickets'] });
+    const refreshTicket = ({ ticketId }) => {
+      refreshList();
+      qc.invalidateQueries({ queryKey: ['ticket', ticketId] });
+    };
+    on('ticket:new', refreshList);
+    on('ticket:reply', refreshTicket);
+    return () => {
+      off('ticket:new', refreshList);
+      off('ticket:reply', refreshTicket);
+    };
+  }, [isConnected]);
 
   const createMutation = useMutation({
     mutationFn: ticketAPI.create,
